@@ -7,5 +7,12 @@
     "verification": "https://youtu.be/2-v9R5Z2qXY",
     "percentToQualify": 80,
     "password": "No Password",
-    "records": []
+    "records": [
+        {
+            "user": "1Borus1",
+            "link": "https://youtu.be/kJqvriOJIlU",
+            "percent": 100,
+            "hz": 100
+        }
+    ]
 }
