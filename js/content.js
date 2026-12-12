@@ -1,124 +1,142 @@
+
 import { round, score } from './score.js';
 
-/**
- * Path to directory containing `_list.json` and all levels
- */
 const dir = '/data';
 
-export async function fetchList() {
-    const listResult = await fetch(`${dir}/_list.json`);
+async function fetchListFrom(directory, indexName) {
     try {
-        const list = await listResult.json();
+        const response = await fetch(`${directory}/${indexName}`);
+        const paths = await response.json();
+
         return await Promise.all(
-            list.map(async (path, rank) => {
-                const levelResult = await fetch(`${dir}/${path}.json`);
+            paths.map(async (path, rank) => {
                 try {
-                    const level = await levelResult.json();
-                    return [
-                        {
-                            ...level,
-                            path,
-                            records: level.records.sort(
-                                (a, b) => b.percent - a.percent,
-                            ),
-                        },
-                        null,
-                    ];
+                    const response = await fetch(`${directory}/${path}.json`);
+                    const level = await response.json();
+
+                    return [{
+                        ...level,
+                        path,
+                        records: (level.records || []).sort(
+                            (a, b) => b.percent - a.percent
+                        ),
+                    }, null];
                 } catch {
-                    console.error(`Failed to load level #${rank + 1} ${path}.`);
+                    console.error(`Failed to load level #${rank + 1}: ${path}`);
                     return [null, path];
                 }
-            }),
+            })
         );
     } catch {
-        console.error(`Failed to load list.`);
+        console.error(`Failed to load ${indexName}`);
         return null;
     }
 }
 
+export async function fetchList() {
+    return fetchListFrom(dir, '_list.json');
+}
+
+export async function fetchLongList() {
+    return fetchListFrom(`${dir}/longlist`, '_longlist.json');
+}
+
 export async function fetchEditors() {
     try {
-        const editorsResults = await fetch(`${dir}/_editors.json`);
-        const editors = await editorsResults.json();
-        return editors;
+        const response = await fetch(`${dir}/_editors.json`);
+        return await response.json();
     } catch {
         return null;
     }
 }
 
 export async function fetchLeaderboard() {
-    const list = await fetchList();
+    const [regularList, longList] = await Promise.all([
+        fetchList(),
+        fetchLongList(),
+    ]);
 
     const scoreMap = {};
     const errs = [];
-    list.forEach(([level, err], rank) => {
-        if (err) {
-            errs.push(err);
-            return;
-        }
 
-        // Verification
-        const verifier = Object.keys(scoreMap).find(
-            (u) => u.toLowerCase() === level.verifier.toLowerCase(),
-        ) || level.verifier;
-        scoreMap[verifier] ??= {
+    function getUser(user) {
+        const existing = Object.keys(scoreMap).find(
+            u => u.toLowerCase() === user.toLowerCase()
+        );
+
+        const name = existing || user;
+
+        scoreMap[name] ??= {
             verified: [],
             completed: [],
             progressed: [],
+            longVerified: [],
+            longCompleted: [],
+            longProgressed: [],
         };
-        const { verified } = scoreMap[verifier];
-        verified.push({
-            rank: rank + 1,
-            level: level.name,
-            score: score(rank + 1, 100, level.percentToQualify),
-            link: level.verification,
-        });
 
-        // Records
-        level.records.forEach((record) => {
-            const user = Object.keys(scoreMap).find(
-                (u) => u.toLowerCase() === record.user.toLowerCase(),
-            ) || record.user;
-            scoreMap[user] ??= {
-                verified: [],
-                completed: [],
-                progressed: [],
-            };
-            const { completed, progressed } = scoreMap[user];
-            if (record.percent === 100) {
-                completed.push({
-                    rank: rank + 1,
-                    level: level.name,
-                    score: score(rank + 1, 100, level.percentToQualify),
-                    link: record.link,
-                });
+        return scoreMap[name];
+    }
+
+    function processList(list, isLongList = false) {
+        if (!list) {
+            errs.push(isLongList ? 'Longs Levels list' : 'Regular list');
+            return;
+        }
+
+        list.forEach(([level, err], index) => {
+            if (err || !level) {
+                errs.push(err || `Unknown level ${index + 1}`);
                 return;
             }
 
-            progressed.push({
-                rank: rank + 1,
+            const rank = index + 1;
+            const verifiedKey = isLongList ? 'longVerified' : 'verified';
+            const completedKey = isLongList ? 'longCompleted' : 'completed';
+            const progressedKey = isLongList ? 'longProgressed' : 'progressed';
+
+            getUser(level.verifier)[verifiedKey].push({
+                rank,
                 level: level.name,
-                percent: record.percent,
-                score: score(rank + 1, record.percent, level.percentToQualify),
-                link: record.link,
+                score: score(rank, 100, level.percentToQualify),
+                link: level.verification,
+            });
+
+            level.records.forEach(record => {
+                const user = getUser(record.user);
+
+                if (record.percent === 100) {
+                    user[completedKey].push({
+                        rank,
+                        level: level.name,
+                        score: score(rank, 100, level.percentToQualify),
+                        link: record.link,
+                    });
+                } else {
+                    user[progressedKey].push({
+                        rank,
+                        level: level.name,
+                        percent: record.percent,
+                        score: score(rank, record.percent, level.percentToQualify),
+                        link: record.link,
+                    });
+                }
             });
         });
-    });
+    }
 
-    // Wrap in extra Object containing the user and total score
-    const res = Object.entries(scoreMap).map(([user, scores]) => {
-        const { verified, completed, progressed } = scores;
-        const total = [verified, completed, progressed]
-            .flat()
-            .reduce((prev, cur) => prev + cur.score, 0);
+    processList(regularList);
+    processList(longList, true);
 
-        return {
-            user,
-            total: round(total),
-            ...scores,
-        };
-    });
+    const result = Object.entries(scoreMap).map(([user, scores]) => ({
+        user,
+        total: round(
+            Object.values(scores)
+                .flat()
+                .reduce((sum, item) => sum + item.score, 0)
+        ),
+        ...scores,
+    }));
 
-    // Sort by total score
-    return [res.sort((a, b) => b.total - a.total), errs];
+    return [result.sort((a, b) => b.total - a.total), errs];
 }
