@@ -15,6 +15,13 @@ const roleIconMap = {
 };
 
 export default {
+    props: {
+        longList: {
+            type: Boolean,
+            default: false,
+        },
+    },
+
     components: { Spinner, LevelAuthors },
     template: `
         <main v-if="loading">
@@ -154,7 +161,9 @@ export default {
     },
     async mounted() {
         // Hide loading spinner
-        this.list = await fetchList();
+        this.list = this.longList
+    ? await fetchLongList()
+    : await fetchList();
         this.editors = await fetchEditors();
 
         // Error handling
