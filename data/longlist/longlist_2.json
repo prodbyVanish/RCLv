@@ -1,0 +1,12 @@
+
+{
+    "id": 6767,
+    "name": "Example",
+    "author": "YourUsername",
+    "creators": ["YourUsername"],
+    "verifier": "YourUsername",
+    "verification": "https://www.youtube.com/watch?v=VIDEO_ID",
+    "percentToQualify": 80,
+    "password": "No Password",
+    "records": []
+}
