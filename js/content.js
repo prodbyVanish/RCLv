@@ -5,8 +5,15 @@ const dir = '/data';
 
 async function fetchListFrom(directory, indexName) {
     try {
-        const response = await fetch(`${directory}/${indexName}`);
-        const paths = await response.json();
+        const response = await fetch(`${directory}/${indexName}`, {
+    cache: 'no-store',
+});
+
+if (!response.ok) {
+    throw new Error(`HTTP ${response.status}: ${indexName}`);
+}
+
+const paths = await response.json();
 
         return await Promise.all(
             paths.map(async (path, rank) => {
