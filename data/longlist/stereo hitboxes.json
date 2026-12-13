@@ -1,0 +1,18 @@
+{
+    "id": 153896643,
+    "name": "stereo hitboxes",
+    "author": "1Borus1",
+    "creators": ["1Borus1"],
+    "verifier": "1Borus1",
+    "verification": "https://youtu.be/2JznJ3vmGKE",
+    "percentToQualify": 80,
+    "password": "No Password",
+     "records": [
+        {
+            "user": "shotbykonnie",
+            "link": "https://www.youtube.com/watch?v=veczqHB91yM",
+            "percent": 100,
+            "hz": 240
+        }
+    ]
+}
