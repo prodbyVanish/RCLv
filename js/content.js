@@ -3,22 +3,37 @@ import { round, score } from './score.js';
 
 const dir = '/data';
 
+/**
+ * Fetch a list and all its levels.
+ */
 async function fetchListFrom(directory, indexName) {
     try {
         const response = await fetch(`${directory}/${indexName}`, {
-    cache: 'no-store',
-});
+            cache: 'no-store',
+        });
 
-if (!response.ok) {
-    throw new Error(`HTTP ${response.status}: ${indexName}`);
-}
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${indexName}`);
+        }
 
-const paths = await response.json();
+        const paths = await response.json();
+
+        if (!Array.isArray(paths)) {
+            throw new Error(`${indexName} must contain an array`);
+        }
 
         return await Promise.all(
             paths.map(async (path, rank) => {
                 try {
-                    const response = await fetch(`${directory}/${path}.json`);
+                    const response = await fetch(
+                        `${directory}/${encodeURIComponent(path)}.json`,
+                        { cache: 'no-store' }
+                    );
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}: ${path}`);
+                    }
+
                     const level = await response.json();
 
                     return [{
@@ -28,35 +43,65 @@ const paths = await response.json();
                             (a, b) => b.percent - a.percent
                         ),
                     }, null];
-                } catch {
-                    console.error(`Failed to load level #${rank + 1}: ${path}`);
+
+                } catch (error) {
+                    console.error(
+                        `Failed to load level #${rank + 1}: ${path}`,
+                        error
+                    );
+
                     return [null, path];
                 }
             })
         );
-    } catch {
-        console.error(`Failed to load ${indexName}`);
+
+    } catch (error) {
+        console.error(`Failed to load ${indexName}`, error);
         return null;
     }
 }
 
+/**
+ * Fetch the regular levels list.
+ */
 export async function fetchList() {
     return fetchListFrom(dir, '_list.json');
 }
 
+/**
+ * Fetch the long levels list.
+ */
 export async function fetchLongList() {
-    return fetchListFrom(`${dir}/longlist`, '_longlist.json');
+    return fetchListFrom(
+        `${dir}/longlist`,
+        '_longlist.json'
+    );
 }
 
+/**
+ * Fetch list editors.
+ */
 export async function fetchEditors() {
     try {
-        const response = await fetch(`${dir}/_editors.json`);
+        const response = await fetch(`${dir}/_editors.json`, {
+            cache: 'no-store',
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+
         return await response.json();
-    } catch {
+
+    } catch (error) {
+        console.error('Failed to load editors', error);
         return null;
     }
 }
 
+/**
+ * Build the leaderboard using both lists.
+ */
 export async function fetchLeaderboard() {
     const [regularList, longList] = await Promise.all([
         fetchList(),
@@ -66,9 +111,17 @@ export async function fetchLeaderboard() {
     const scoreMap = {};
     const errs = [];
 
+    /**
+     * Get or create a player.
+     * Player names are matched case-insensitively.
+     */
     function getUser(user) {
+        if (!user || typeof user !== 'string') {
+            return null;
+        }
+
         const existing = Object.keys(scoreMap).find(
-            u => u.toLowerCase() === user.toLowerCase()
+            name => name.toLowerCase() === user.toLowerCase()
         );
 
         const name = existing || user;
@@ -85,9 +138,16 @@ export async function fetchLeaderboard() {
         return scoreMap[name];
     }
 
+    /**
+     * Process one list.
+     */
     function processList(list, isLongList = false) {
         if (!list) {
-            errs.push(isLongList ? 'Longs Levels list' : 'Regular list');
+            errs.push(
+                isLongList
+                    ? 'Long Levels list failed to load'
+                    : 'Regular Levels list failed to load'
+            );
             return;
         }
 
@@ -98,25 +158,52 @@ export async function fetchLeaderboard() {
             }
 
             const rank = index + 1;
-            const verifiedKey = isLongList ? 'longVerified' : 'verified';
-            const completedKey = isLongList ? 'longCompleted' : 'completed';
-            const progressedKey = isLongList ? 'longProgressed' : 'progressed';
 
-            getUser(level.verifier)[verifiedKey].push({
-                rank,
-                level: level.name,
-                score: score(rank, 100, level.percentToQualify),
-                link: level.verification,
-            });
+            const verifiedKey = isLongList
+                ? 'longVerified'
+                : 'verified';
 
-            level.records.forEach(record => {
+            const completedKey = isLongList
+                ? 'longCompleted'
+                : 'completed';
+
+            const progressedKey = isLongList
+                ? 'longProgressed'
+                : 'progressed';
+
+            // Verified levels
+            const verifier = getUser(level.verifier);
+
+            if (verifier) {
+                verifier[verifiedKey].push({
+                    rank,
+                    level: level.name,
+                    score: score(
+                        rank,
+                        100,
+                        level.percentToQualify
+                    ),
+                    link: level.verification,
+                });
+            }
+
+            // Player records
+            (level.records || []).forEach(record => {
                 const user = getUser(record.user);
+
+                if (!user) return;
+
+                const recordScore = score(
+                    rank,
+                    record.percent,
+                    level.percentToQualify
+                );
 
                 if (record.percent === 100) {
                     user[completedKey].push({
                         rank,
                         level: level.name,
-                        score: score(rank, 100, level.percentToQualify),
+                        score: recordScore,
                         link: record.link,
                     });
                 } else {
@@ -124,7 +211,7 @@ export async function fetchLeaderboard() {
                         rank,
                         level: level.name,
                         percent: record.percent,
-                        score: score(rank, record.percent, level.percentToQualify),
+                        score: recordScore,
                         link: record.link,
                     });
                 }
@@ -132,18 +219,30 @@ export async function fetchLeaderboard() {
         });
     }
 
+    // Process both lists
     processList(regularList);
     processList(longList, true);
 
-    const result = Object.entries(scoreMap).map(([user, scores]) => ({
-        user,
-        total: round(
-            Object.values(scores)
-                .flat()
-                .reduce((sum, item) => sum + item.score, 0)
-        ),
-        ...scores,
-    }));
+    // Calculate final player scores
+    const result = Object.entries(scoreMap).map(
+        ([user, scores]) => ({
+            user,
 
-    return [result.sort((a, b) => b.total - a.total), errs];
+            total: round(
+                Object.values(scores)
+                    .flat()
+                    .reduce(
+                        (sum, item) => sum + item.score,
+                        0
+                    )
+            ),
+
+            ...scores,
+        })
+    );
+
+    // Sort by total points
+    result.sort((a, b) => b.total - a.total);
+
+    return [result, errs];
 }
