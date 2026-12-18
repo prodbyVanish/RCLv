@@ -1,0 +1,18 @@
+{
+    "id": 154027476,
+    "name": "Back On Hitboxes",
+    "author": "1Borus1",
+    "creators": ["1Borus1"],
+    "verifier": "1Borus1",
+    "verification": "https://youtu.be/aJAD26ksbUk",
+    "percentToQualify": 80,
+    "password": "No Password",
+     "records": [
+        {
+            "user": "shotbykonnie",
+            "link": "https://www.youtube.com/watch?v=f8s_-aoA4xU",
+            "percent": 100,
+            "hz": 240
+        }
+    ]
+}
