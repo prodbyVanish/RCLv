@@ -7,5 +7,12 @@
     "verification": "https://youtu.be/w-1Pxh1yXsI",
     "percentToQualify": 80,
     "password": "No Password",
-    "records": []
+     "records": [
+        {
+            "user": "shotbykonnie",
+            "link": "https://youtu.be/xbyU6tUjTiU",
+            "percent": 100,
+            "hz": 240
+        }
+    ]
 }
